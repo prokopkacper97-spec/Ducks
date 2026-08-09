@@ -153,6 +153,25 @@ main {
   margin: 14px 0 6px;
 }
 
+.accessory-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.accessory-btn {
+  border: none;
+  background: rgba(255,255,255,0.1);
+  border-radius: 10px;
+  font-size: 1.3rem;
+  padding: 6px 10px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+.accessory-btn:hover { background: rgba(255,255,255,0.2); }
+.accessory-btn:active { transform: scale(0.92); }
+
 .drawer-tools {
   display: flex;
   justify-content: space-between;

@@ -33,56 +33,81 @@
   });
 
   function startMusic() {
-    // soft, slowly shifting pad
+    // low warm drone — like a distant hurdy-gurdy/bagpipe anchor under a meadow tune
+    const droneGain = audioCtx.createGain();
+    droneGain.gain.value = 0.05;
+    const drone = audioCtx.createOscillator();
+    drone.type = 'triangle';
+    drone.frequency.value = 98.0; // G2
+    drone.connect(droneGain);
+    droneGain.connect(masterGain);
+    drone.start();
+
+    // soft, slowly shifting pad (woody triangle tone instead of bare sine)
     const padGain = audioCtx.createGain();
-    padGain.gain.value = 0.3;
+    padGain.gain.value = 0.2;
     const filter = audioCtx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 700;
+    filter.frequency.value = 900;
     padGain.connect(filter);
     filter.connect(masterGain);
 
-    [130.81, 164.81, 196.0].forEach((freq, i) => { // C3, E3, G3
+    [196.0, 246.94, 293.66].forEach((freq, i) => { // G3, B3, D4 — warm G major pastoral chord
       const osc = audioCtx.createOscillator();
-      osc.type = 'sine';
+      osc.type = 'triangle';
       osc.frequency.value = freq;
-      osc.detune.value = (i - 1) * 4;
+      osc.detune.value = (i - 1) * 3;
       osc.connect(padGain);
       osc.start();
     });
 
     const lfo = audioCtx.createOscillator();
-    lfo.frequency.value = 0.045;
+    lfo.frequency.value = 0.03;
     const lfoGain = audioCtx.createGain();
-    lfoGain.gain.value = 260;
+    lfoGain.gain.value = 220;
     lfo.connect(lfoGain);
     lfoGain.connect(filter.frequency);
     lfo.start();
 
-    // gentle random bell arpeggio (pentatonic) for a relaxing lake vibe
-    const scale = [523.25, 587.33, 659.25, 783.99, 880.0]; // C5 D5 E5 G5 A5
-    function scheduleBell() {
-      setTimeout(playBell, 2600 + Math.random() * 3800);
+    // gentle shepherd's-flute melody drifting in every so often
+    const scale = [392.0, 440.0, 493.88, 587.33, 659.25, 698.46]; // G A B D E F# — G major pentatonic-ish
+    function scheduleMelody() {
+      setTimeout(playPhrase, 9000 + Math.random() * 10000);
     }
-    function playBell() {
+    function playPhrase() {
       if (!muted) {
-        const freq = scale[Math.floor(Math.random() * scale.length)];
-        const osc = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = freq;
-        g.gain.value = 0.0001;
-        osc.connect(g);
-        g.connect(masterGain);
-        const now = audioCtx.currentTime;
-        g.gain.linearRampToValueAtTime(0.07, now + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
-        osc.start(now);
-        osc.stop(now + 2.3);
+        const noteCount = 3 + Math.floor(Math.random() * 3);
+        let t = audioCtx.currentTime + 0.1;
+        for (let i = 0; i < noteCount; i++) {
+          const freq = scale[Math.floor(Math.random() * scale.length)];
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.value = freq;
+
+          // light vibrato for a breathy flute/recorder feel
+          const vibrato = audioCtx.createOscillator();
+          vibrato.frequency.value = 5;
+          const vibratoGain = audioCtx.createGain();
+          vibratoGain.gain.value = 4;
+          vibrato.connect(vibratoGain);
+          vibratoGain.connect(osc.frequency);
+          vibrato.start(t);
+          vibrato.stop(t + 0.9);
+
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(0.08, t + 0.08);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+          osc.connect(g);
+          g.connect(masterGain);
+          osc.start(t);
+          osc.stop(t + 0.85);
+          t += 0.55 + Math.random() * 0.25;
+        }
       }
-      scheduleBell();
+      scheduleMelody();
     }
-    scheduleBell();
+    scheduleMelody();
   }
 
   function makeNoiseBuffer(brown) {
@@ -180,6 +205,33 @@
   const gctx = guideCanvas.getContext('2d');
   let drawing = false;
   let lastPoint = null;
+
+  // No-draw-required accessories — positioned to match the fixed template's anatomy
+  const accessories = [
+    { emoji: '🎩', x: 158, y: 52, size: 42 },
+    { emoji: '👑', x: 158, y: 54, size: 38 },
+    { emoji: '🧢', x: 158, y: 58, size: 40 },
+    { emoji: '🕶️', x: 158, y: 90, size: 34 },
+    { emoji: '🎀', x: 138, y: 126, size: 26 },
+    { emoji: '⛓️', x: 128, y: 134, size: 38 },
+    { emoji: '🎽', x: 112, y: 172, size: 52 },
+  ];
+  const accessoryRow = document.getElementById('accessoryRow');
+  accessories.forEach((acc) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'accessory-btn';
+    btn.textContent = acc.emoji;
+    btn.addEventListener('click', () => {
+      dctx.save();
+      dctx.font = `${acc.size}px sans-serif`;
+      dctx.textAlign = 'center';
+      dctx.textBaseline = 'middle';
+      dctx.fillText(acc.emoji, acc.x, acc.y);
+      dctx.restore();
+    });
+    accessoryRow.appendChild(btn);
+  });
 
   // Fixed rubber-duck base shape. Every duck shares this exact template — users
   // only add color/patterns on the transparent layer on top of it.
@@ -355,7 +407,9 @@
   let weatherBlendStart = 0;
   const WEATHER_BLEND_MS = 4000;
   let raindrops = [];
-  let events = []; // fish jumps, butterflies
+  let events = []; // fish jumps, butterflies, bird flocks
+  let fisherman = null;
+  let rainbowUntil = 0;
 
   function hexToRgb(hex) {
     const v = parseInt(hex.slice(1), 16);
@@ -368,6 +422,7 @@
 
   function setWeather(next) {
     if (next === weather) return;
+    if (weather === 'rain' && next === 'sunny') rainbowUntil = performance.now() + 16000;
     prevWeather = weather;
     weather = next;
     weatherBlendStart = performance.now();
@@ -388,9 +443,9 @@
   function scheduleWeather() {
     setTimeout(() => {
       const roll = Math.random();
-      setWeather(roll < 0.55 ? 'sunny' : roll < 0.8 ? 'cloudy' : 'rain');
+      setWeather(roll < 0.5 ? 'sunny' : roll < 0.78 ? 'cloudy' : 'rain');
       scheduleWeather();
-    }, 40000 + Math.random() * 50000);
+    }, 25000 + Math.random() * 35000);
   }
 
   function scheduleFishJump() {
@@ -427,6 +482,127 @@
       if (weather !== 'rain' && !muted && audioCtx) playChirp();
       scheduleChirp();
     }, 5000 + Math.random() * 9000);
+  }
+
+  function scheduleBirdFlock() {
+    setTimeout(() => {
+      if (weather !== 'rain') {
+        const fromLeft = Math.random() < 0.5;
+        events.push({
+          type: 'birds',
+          x: fromLeft ? -40 : W + 40,
+          y: 40 + Math.random() * 80,
+          vx: (fromLeft ? 1 : -1) * (50 + Math.random() * 20),
+          count: 4 + Math.floor(Math.random() * 4),
+        });
+      }
+      scheduleBirdFlock();
+    }, 20000 + Math.random() * 30000);
+  }
+
+  function scheduleFrog() {
+    setTimeout(() => {
+      if (lilyPads.length) {
+        const pad = lilyPads[Math.floor(Math.random() * lilyPads.length)];
+        events.push({ type: 'frog', x: pad.x, y: pad.y, t: 0, duration: 5 + Math.random() * 3 });
+        playCroak();
+      }
+      scheduleFrog();
+    }, 25000 + Math.random() * 35000);
+  }
+
+  function scheduleFisherman() {
+    setTimeout(() => {
+      if (!fisherman) {
+        const side = Math.random() < 0.5 ? 'left' : 'right';
+        fisherman = {
+          side,
+          x: side === 'left' ? 34 : W - 34,
+          y: H - 50 - Math.random() * Math.min(140, H * 0.3),
+          t: 0,
+          duration: 20 + Math.random() * 12,
+          bob: Math.random() * Math.PI * 2,
+        };
+      }
+      scheduleFisherman();
+    }, 70000 + Math.random() * 100000);
+  }
+
+  function playCroak() {
+    if (!audioCtx || muted) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(90, now + 0.15);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.06, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.22);
+  }
+
+  function drawFisherman(dt) {
+    if (!fisherman) return;
+    fisherman.t += dt;
+    if (fisherman.t > fisherman.duration) { fisherman = null; return; }
+    const f = fisherman;
+    const dir = f.side === 'left' ? 1 : -1;
+    const bobberX = f.x + dir * 70;
+    const bobberY = f.y + 60 + Math.sin(performance.now() * 0.002 + f.bob) * 3;
+
+    lctx.save();
+    lctx.translate(f.x, f.y);
+    lctx.fillStyle = '#3a2c1e';
+    lctx.beginPath(); lctx.ellipse(0, 4, 14, 18, 0, 0, Math.PI * 2); lctx.fill(); // body
+    lctx.beginPath(); lctx.arc(0, -20, 9, 0, Math.PI * 2); lctx.fill(); // head
+    lctx.fillStyle = '#8a2b2b';
+    lctx.beginPath(); lctx.ellipse(0, -26, 11, 6, 0, Math.PI, Math.PI * 2); lctx.fill(); // hat
+    lctx.strokeStyle = '#5c4326';
+    lctx.lineWidth = 2;
+    lctx.beginPath();
+    lctx.moveTo(dir * 8, -8);
+    lctx.lineTo(dir * 50, -30);
+    lctx.stroke();
+    lctx.restore();
+
+    lctx.save();
+    lctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    lctx.beginPath();
+    lctx.moveTo(f.x + dir * 50, f.y - 30);
+    lctx.lineTo(bobberX, bobberY);
+    lctx.stroke();
+    lctx.fillStyle = '#e63946';
+    lctx.beginPath();
+    lctx.arc(bobberX, bobberY, 4, 0, Math.PI * 2);
+    lctx.fill();
+    lctx.restore();
+  }
+
+  function drawRainbow() {
+    const remain = rainbowUntil - performance.now();
+    if (remain <= 0) return;
+    const total = 16000;
+    const elapsed = total - remain;
+    let alpha = 1;
+    if (elapsed < 1000) alpha = elapsed / 1000;
+    else if (remain < 1500) alpha = remain / 1500;
+
+    const cx = W * 0.5, cy = H * 0.62;
+    const colors = ['#ff5252', '#ffb703', '#f9f871', '#4caf50', '#3aa0ff', '#7b5cff'];
+    lctx.save();
+    lctx.globalAlpha = Math.max(0, Math.min(0.55, alpha * 0.55));
+    colors.forEach((c, i) => {
+      lctx.strokeStyle = c;
+      lctx.lineWidth = 6;
+      lctx.beginPath();
+      lctx.arc(cx, cy, 220 - i * 8, Math.PI, Math.PI * 2);
+      lctx.stroke();
+    });
+    lctx.restore();
   }
 
   function drawRain(dt) {
@@ -493,6 +669,39 @@
         lctx.ellipse(4, 0, 5 * flap + 2, 6, -0.3, 0, Math.PI * 2);
         lctx.fill();
         lctx.restore();
+      } else if (e.type === 'birds') {
+        e.x += e.vx * dt;
+        if (e.x < -60 || e.x > W + 60) { events.splice(i, 1); continue; }
+        lctx.save();
+        lctx.strokeStyle = 'rgba(40,40,55,0.6)';
+        lctx.lineWidth = 2;
+        lctx.lineCap = 'round';
+        for (let b = 0; b < e.count; b++) {
+          const offset = b * 16 * (e.vx > 0 ? -1 : 1);
+          const yy = e.y + Math.abs(b - e.count / 2) * 7;
+          const bx = e.x + offset;
+          lctx.beginPath();
+          lctx.moveTo(bx - 7, yy);
+          lctx.lineTo(bx, yy - 5);
+          lctx.lineTo(bx + 7, yy);
+          lctx.stroke();
+        }
+        lctx.restore();
+      } else if (e.type === 'frog') {
+        e.t += dt;
+        if (e.t > e.duration) { events.splice(i, 1); continue; }
+        const squash = 1 + Math.sin(e.t * 6) * 0.05;
+        lctx.save();
+        lctx.translate(e.x, e.y - 6);
+        lctx.scale(1, squash);
+        lctx.fillStyle = '#4caf50';
+        lctx.beginPath(); lctx.ellipse(0, 0, 10, 7, 0, 0, Math.PI * 2); lctx.fill();
+        lctx.beginPath(); lctx.arc(-4, -5, 3, 0, Math.PI * 2); lctx.fill();
+        lctx.beginPath(); lctx.arc(4, -5, 3, 0, Math.PI * 2); lctx.fill();
+        lctx.fillStyle = '#1b1b1b';
+        lctx.beginPath(); lctx.arc(-4, -5, 1.3, 0, Math.PI * 2); lctx.fill();
+        lctx.beginPath(); lctx.arc(4, -5, 1.3, 0, Math.PI * 2); lctx.fill();
+        lctx.restore();
       }
     }
   }
@@ -549,6 +758,9 @@
   scheduleFishJump();
   scheduleButterfly();
   scheduleChirp();
+  scheduleBirdFlock();
+  scheduleFrog();
+  scheduleFisherman();
 
   class Duck {
     constructor(data) {
@@ -619,6 +831,18 @@
         let diff = toCenter - this.angle;
         diff = Math.atan2(Math.sin(diff), Math.cos(diff));
         turn += diff * 1.5 * dt;
+      }
+
+      // keep a respectful distance from the fisherman
+      if (fisherman) {
+        const fdx = this.x - fisherman.x, fdy = this.y - fisherman.y;
+        const fdist = Math.hypot(fdx, fdy);
+        if (fdist < 140) {
+          const away = Math.atan2(fdy, fdx);
+          let diff = away - this.angle;
+          diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+          turn += diff * 0.8 * dt * (1 - fdist / 140);
+        }
       }
 
       this.angle += turn;
@@ -771,6 +995,8 @@
       lctx.restore();
     }
 
+    drawRainbow();
+
     // shimmering wave lines
     lctx.save();
     lctx.globalAlpha = 0.12;
@@ -851,6 +1077,7 @@
     lastTime = now;
 
     drawWater(now);
+    drawFisherman(dt);
 
     const all = Array.from(ducks.values());
     ducks.forEach((d) => {
