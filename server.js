@@ -34,8 +34,9 @@ io.on('connection', async (socket) => {
 });
 
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
 store.init().then(() => {
-  server.listen(PORT, () => {
-    console.log(`Jezioro kaczek działa na http://localhost:${PORT}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`Jezioro kaczek działa na http://${HOST}:${PORT}`);
   });
 });

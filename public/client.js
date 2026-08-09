@@ -1,6 +1,168 @@
 (() => {
   const socket = io();
 
+  // ---------- Audio (generated in-browser, no files) ----------
+  const muteToggle = document.getElementById('muteToggle');
+  let audioCtx = null;
+  let masterGain = null;
+  let musicStarted = false;
+  let muted = false;
+  let rainGain = null;
+
+  function ensureAudio() {
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = muted ? 0 : 0.35;
+    masterGain.connect(audioCtx.destination);
+  }
+
+  function resumeAudio() {
+    ensureAudio();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!musicStarted) { musicStarted = true; startMusic(); startAmbience(); }
+  }
+
+  ['pointerdown', 'keydown'].forEach((evt) => document.addEventListener(evt, resumeAudio, { once: true }));
+
+  muteToggle.addEventListener('click', () => {
+    muted = !muted;
+    muteToggle.textContent = muted ? '🔇' : '🔊';
+    resumeAudio();
+    masterGain.gain.setTargetAtTime(muted ? 0 : 0.35, audioCtx.currentTime, 0.05);
+  });
+
+  function startMusic() {
+    // soft, slowly shifting pad
+    const padGain = audioCtx.createGain();
+    padGain.gain.value = 0.3;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 700;
+    padGain.connect(filter);
+    filter.connect(masterGain);
+
+    [130.81, 164.81, 196.0].forEach((freq, i) => { // C3, E3, G3
+      const osc = audioCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      osc.detune.value = (i - 1) * 4;
+      osc.connect(padGain);
+      osc.start();
+    });
+
+    const lfo = audioCtx.createOscillator();
+    lfo.frequency.value = 0.045;
+    const lfoGain = audioCtx.createGain();
+    lfoGain.gain.value = 260;
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+    lfo.start();
+
+    // gentle random bell arpeggio (pentatonic) for a relaxing lake vibe
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0]; // C5 D5 E5 G5 A5
+    function scheduleBell() {
+      setTimeout(playBell, 2600 + Math.random() * 3800);
+    }
+    function playBell() {
+      if (!muted) {
+        const freq = scale[Math.floor(Math.random() * scale.length)];
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        g.gain.value = 0.0001;
+        osc.connect(g);
+        g.connect(masterGain);
+        const now = audioCtx.currentTime;
+        g.gain.linearRampToValueAtTime(0.07, now + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+        osc.start(now);
+        osc.stop(now + 2.3);
+      }
+      scheduleBell();
+    }
+    scheduleBell();
+  }
+
+  function makeNoiseBuffer(brown) {
+    const size = audioCtx.sampleRate * 2;
+    const buffer = audioCtx.createBuffer(1, size, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < size; i++) {
+      const white = Math.random() * 2 - 1;
+      if (brown) { last = (last + 0.02 * white) / 1.02; data[i] = last * 3.5; }
+      else data[i] = white;
+    }
+    return buffer;
+  }
+
+  function startAmbience() {
+    // continuous soft water hum, always on at low volume
+    const waterSrc = audioCtx.createBufferSource();
+    waterSrc.buffer = makeNoiseBuffer(true);
+    waterSrc.loop = true;
+    const waterFilter = audioCtx.createBiquadFilter();
+    waterFilter.type = 'lowpass';
+    waterFilter.frequency.value = 500;
+    const waterGain = audioCtx.createGain();
+    waterGain.gain.value = 0.05;
+    waterSrc.connect(waterFilter);
+    waterFilter.connect(waterGain);
+    waterGain.connect(masterGain);
+    waterSrc.start();
+
+    // rain layer — silent until weather turns rainy (see setWeather)
+    const rainSrc = audioCtx.createBufferSource();
+    rainSrc.buffer = makeNoiseBuffer(false);
+    rainSrc.loop = true;
+    const rainFilter = audioCtx.createBiquadFilter();
+    rainFilter.type = 'highpass';
+    rainFilter.frequency.value = 1500;
+    rainGain = audioCtx.createGain();
+    rainGain.gain.value = weather === 'rain' ? 0.05 : 0;
+    rainSrc.connect(rainFilter);
+    rainFilter.connect(rainGain);
+    rainGain.connect(masterGain);
+    rainSrc.start();
+  }
+
+  function playChirp() {
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sine';
+    const base = 1800 + Math.random() * 800;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.4, now + 0.06);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.8, now + 0.12);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.05, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  }
+
+  function playQuack() {
+    resumeAudio();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(170, now + 0.13);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.3, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
   // ---------- Drawing UI ----------
   const overlay = document.getElementById('overlay');
   const openDrawer = document.getElementById('openDrawer');
@@ -182,10 +344,164 @@
   let reeds = [];
   let clouds = [];
 
+  // ---------- Weather & random lake events ----------
+  const weatherPalette = {
+    sunny: { top: '#7ec8e3', mid: '#3f9fc9', bottom: '#0f5d84', dim: 0, cloudColor: '#ffffff', cloudAlpha: 0.75 },
+    cloudy: { top: '#7c93a3', mid: '#4a6d85', bottom: '#173f54', dim: 0.18, cloudColor: '#c7ccd1', cloudAlpha: 0.85 },
+    rain: { top: '#546776', mid: '#324e5f', bottom: '#0b2836', dim: 0.4, cloudColor: '#8b9096', cloudAlpha: 0.9 },
+  };
+  let weather = 'sunny';
+  let prevWeather = 'sunny';
+  let weatherBlendStart = 0;
+  const WEATHER_BLEND_MS = 4000;
+  let raindrops = [];
+  let events = []; // fish jumps, butterflies
+
+  function hexToRgb(hex) {
+    const v = parseInt(hex.slice(1), 16);
+    return { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255 };
+  }
+  function lerpColor(a, b, t) {
+    const pa = hexToRgb(a), pb = hexToRgb(b);
+    return `rgb(${Math.round(pa.r + (pb.r - pa.r) * t)},${Math.round(pa.g + (pb.g - pa.g) * t)},${Math.round(pa.b + (pb.b - pa.b) * t)})`;
+  }
+
+  function setWeather(next) {
+    if (next === weather) return;
+    prevWeather = weather;
+    weather = next;
+    weatherBlendStart = performance.now();
+    if (weather === 'rain') generateRaindrops();
+    if (audioCtx && rainGain) rainGain.gain.setTargetAtTime(weather === 'rain' ? 0.05 : 0, audioCtx.currentTime, 2);
+  }
+
+  function generateRaindrops() {
+    const count = Math.round((W * H) / 9000);
+    raindrops = Array.from({ length: count }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      len: 10 + Math.random() * 10,
+      speed: 400 + Math.random() * 200,
+    }));
+  }
+
+  function scheduleWeather() {
+    setTimeout(() => {
+      const roll = Math.random();
+      setWeather(roll < 0.55 ? 'sunny' : roll < 0.8 ? 'cloudy' : 'rain');
+      scheduleWeather();
+    }, 40000 + Math.random() * 50000);
+  }
+
+  function scheduleFishJump() {
+    setTimeout(() => {
+      events.push({
+        type: 'fish',
+        x: 60 + Math.random() * Math.max(1, W - 120),
+        y: 60 + Math.random() * Math.max(1, H - 160),
+        t: 0,
+        duration: 0.7,
+      });
+      scheduleFishJump();
+    }, 6000 + Math.random() * 14000);
+  }
+
+  function scheduleButterfly() {
+    setTimeout(() => {
+      if (weather === 'sunny') {
+        const fromLeft = Math.random() < 0.5;
+        events.push({
+          type: 'butterfly',
+          x: fromLeft ? -20 : W + 20,
+          y: 40 + Math.random() * 150,
+          vx: (fromLeft ? 1 : -1) * (20 + Math.random() * 15),
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+      scheduleButterfly();
+    }, 15000 + Math.random() * 25000);
+  }
+
+  function scheduleChirp() {
+    setTimeout(() => {
+      if (weather !== 'rain' && !muted && audioCtx) playChirp();
+      scheduleChirp();
+    }, 5000 + Math.random() * 9000);
+  }
+
+  function drawRain(dt) {
+    const elapsed = performance.now() - weatherBlendStart;
+    let alpha = 0;
+    if (weather === 'rain') alpha = Math.min(1, elapsed / WEATHER_BLEND_MS);
+    else if (prevWeather === 'rain') alpha = Math.max(0, 1 - elapsed / WEATHER_BLEND_MS);
+    if (alpha <= 0) return;
+
+    lctx.save();
+    lctx.strokeStyle = `rgba(210,230,255,${0.35 * alpha})`;
+    lctx.lineWidth = 1.5;
+    for (const d of raindrops) {
+      d.y += d.speed * dt;
+      if (d.y > H) { d.y = -20; d.x = Math.random() * W; }
+      lctx.beginPath();
+      lctx.moveTo(d.x, d.y);
+      lctx.lineTo(d.x - 4, d.y + d.len);
+      lctx.stroke();
+    }
+    lctx.restore();
+  }
+
+  function drawEvents(dt) {
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e.type === 'fish') {
+        e.t += dt;
+        const p = e.t / e.duration;
+        if (p >= 1) { events.splice(i, 1); continue; }
+        const arcY = -Math.sin(p * Math.PI) * 40;
+        lctx.save();
+        lctx.translate(e.x, e.y + arcY);
+        lctx.rotate(-p * 0.6 + 0.3);
+        lctx.fillStyle = '#6fa8c9';
+        lctx.beginPath();
+        lctx.ellipse(0, 0, 14, 6, 0, 0, Math.PI * 2);
+        lctx.fill();
+        lctx.beginPath();
+        lctx.moveTo(-12, 0); lctx.lineTo(-20, -6); lctx.lineTo(-20, 6); lctx.closePath();
+        lctx.fill();
+        lctx.restore();
+        if (p < 0.08 || p > 0.92) {
+          lctx.save();
+          lctx.strokeStyle = 'rgba(255,255,255,0.5)';
+          lctx.beginPath();
+          lctx.ellipse(e.x, e.y, 10, 4, 0, 0, Math.PI * 2);
+          lctx.stroke();
+          lctx.restore();
+        }
+      } else if (e.type === 'butterfly') {
+        e.x += e.vx * dt;
+        e.phase += dt * 6;
+        if (e.x < -30 || e.x > W + 30) { events.splice(i, 1); continue; }
+        const y = e.y + Math.sin(e.phase) * 10;
+        lctx.save();
+        lctx.translate(e.x, y);
+        const flap = Math.sin(e.phase * 2) * 0.6 + 0.6;
+        lctx.fillStyle = '#f4a742';
+        lctx.beginPath();
+        lctx.ellipse(-4, 0, 5 * flap + 2, 6, 0.3, 0, Math.PI * 2);
+        lctx.fill();
+        lctx.beginPath();
+        lctx.ellipse(4, 0, 5 * flap + 2, 6, -0.3, 0, Math.PI * 2);
+        lctx.fill();
+        lctx.restore();
+      }
+    }
+  }
+
   function resize() {
     W = lake.width = window.innerWidth;
     H = lake.height = window.innerHeight;
     generateDecor();
+    if (weather === 'rain') generateRaindrops();
   }
 
   function generateDecor() {
@@ -229,6 +545,10 @@
 
   window.addEventListener('resize', resize);
   resize();
+  scheduleWeather();
+  scheduleFishJump();
+  scheduleButterfly();
+  scheduleChirp();
 
   class Duck {
     constructor(data) {
@@ -327,9 +647,10 @@
       ctx.stroke();
       ctx.restore();
 
+      // always drawn head-up — only mirrored left/right to hint at swim direction
       ctx.save();
       ctx.translate(this.x, this.y + bobOffset);
-      ctx.rotate(this.angle + Math.PI / 2);
+      if (Math.cos(this.angle) < 0) ctx.scale(-1, 1);
       const ratio = this.img.width / this.img.height || 1;
       const h = this.size;
       const w = h * ratio;
@@ -378,38 +699,77 @@
   socket.on('init', (list) => list.forEach(addDuck));
   socket.on('duckAdded', addDuck);
 
+  // click a duck to make it quack
+  lake.addEventListener('pointerdown', (e) => {
+    const rect = lake.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    let closest = null, closestDist = Infinity;
+    ducks.forEach((d) => {
+      const dist = Math.hypot(d.x - x, d.y - y);
+      if (dist < d.size * 0.7 && dist < closestDist) { closest = d; closestDist = dist; }
+    });
+    if (closest) {
+      closest.quackUntil = performance.now() + 1100;
+      playQuack();
+    }
+  });
+
   // ---------- Sunny lake background with lily pads & reeds ----------
   function drawWater(time) {
+    const blend = Math.min(1, (performance.now() - weatherBlendStart) / WEATHER_BLEND_MS);
+    const pa = weatherPalette[prevWeather], pb = weatherPalette[weather];
+    const top = lerpColor(pa.top, pb.top, blend);
+    const mid = lerpColor(pa.mid, pb.mid, blend);
+    const bottom = lerpColor(pa.bottom, pb.bottom, blend);
+    const dim = pa.dim + (pb.dim - pa.dim) * blend;
+    const cloudColor = lerpColor(pa.cloudColor, pb.cloudColor, blend);
+    const cloudAlpha = pa.cloudAlpha + (pb.cloudAlpha - pa.cloudAlpha) * blend;
+
     const grad = lctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#7ec8e3');
-    grad.addColorStop(0.4, '#3f9fc9');
-    grad.addColorStop(1, '#0f5d84');
+    grad.addColorStop(0, top);
+    grad.addColorStop(0.4, mid);
+    grad.addColorStop(1, bottom);
     lctx.fillStyle = grad;
     lctx.fillRect(0, 0, W, H);
 
-    // sun glow
-    const sunX = W * 0.85, sunY = H * 0.12;
-    const glow = lctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 220);
-    glow.addColorStop(0, 'rgba(255,244,200,0.9)');
-    glow.addColorStop(1, 'rgba(255,244,200,0)');
-    lctx.fillStyle = glow;
-    lctx.fillRect(0, 0, W, H);
-    lctx.save();
-    lctx.fillStyle = '#fff6d8';
-    lctx.beginPath();
-    lctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
-    lctx.fill();
-    lctx.restore();
+    // sun glow — fades out as weather turns overcast
+    const sunAlpha = Math.max(0, 1 - dim * 3);
+    if (sunAlpha > 0) {
+      const sunX = W * 0.85, sunY = H * 0.12;
+      lctx.save();
+      lctx.globalAlpha = sunAlpha;
+      const glow = lctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 220);
+      glow.addColorStop(0, 'rgba(255,244,200,0.9)');
+      glow.addColorStop(1, 'rgba(255,244,200,0)');
+      lctx.fillStyle = glow;
+      lctx.fillRect(0, 0, W, H);
+      lctx.fillStyle = '#fff6d8';
+      lctx.beginPath();
+      lctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
+      lctx.fill();
+      lctx.restore();
+    }
 
-    // drifting clouds
+    // drifting clouds — thicken and darken as weather turns stormy
     lctx.save();
-    lctx.fillStyle = 'rgba(255,255,255,0.75)';
+    lctx.fillStyle = cloudColor;
+    lctx.globalAlpha = cloudAlpha;
+    const windMod = weather === 'rain' ? 2.2 : weather === 'cloudy' ? 1.4 : 1;
     for (const c of clouds) {
-      c.x += c.speed * (1 / 60);
+      c.x += c.speed * windMod * (1 / 60);
       if (c.x > W + 80) c.x = -80;
       drawCloud(c.x, c.y, c.scale);
     }
     lctx.restore();
+
+    // overall dimming for overcast/rainy weather
+    if (dim > 0) {
+      lctx.save();
+      lctx.fillStyle = `rgba(5,15,25,${dim})`;
+      lctx.fillRect(0, 0, W, H);
+      lctx.restore();
+    }
 
     // shimmering wave lines
     lctx.save();
@@ -497,6 +857,9 @@
       d.update(dt, all);
       d.draw(lctx);
     });
+
+    drawEvents(dt);
+    drawRain(dt);
 
     requestAnimationFrame(loop);
   }
