@@ -97,7 +97,9 @@ main {
   background: #12283a;
   border-radius: 16px;
   padding: 24px;
-  width: min(90vw, 340px);
+  width: min(94vw, 380px);
+  max-height: 92vh;
+  overflow-y: auto;
   text-align: center;
   box-shadow: 0 20px 60px rgba(0,0,0,0.5);
 }
@@ -114,8 +116,8 @@ main {
 
 .canvas-wrap {
   position: relative;
-  width: 240px;
-  height: 240px;
+  width: min(78vw, 300px);
+  height: min(78vw, 300px);
   margin: 0 auto;
   background:
     linear-gradient(45deg, #1a3a52 25%, transparent 25%) -0px -0px/16px 16px,
@@ -126,14 +128,15 @@ main {
   border-radius: 10px;
   border: 2px solid rgba(255,255,255,0.15);
   overflow: hidden;
+  touch-action: none;
 }
 
 #guideCanvas, #drawCanvas {
   position: absolute;
   top: 0;
   left: 0;
-  width: 240px;
-  height: 240px;
+  width: 100%;
+  height: 100%;
 }
 
 #guideCanvas {
@@ -153,11 +156,24 @@ main {
   margin: 14px 0 6px;
 }
 
+.accessory-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.accessory-group-label {
+  font-size: 0.7rem;
+  opacity: 0.6;
+  text-align: left;
+}
+
 .accessory-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 .accessory-btn {
@@ -174,7 +190,8 @@ main {
 
 .drawer-tools {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 10px;
   margin: 14px 0;

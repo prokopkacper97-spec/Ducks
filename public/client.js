@@ -8,6 +8,7 @@
   let musicStarted = false;
   let muted = false;
   let rainGain = null;
+  let windGain = null;
 
   function ensureAudio() {
     if (audioCtx) return;
@@ -151,6 +152,28 @@
     rainFilter.connect(rainGain);
     rainGain.connect(masterGain);
     rainSrc.start();
+
+    // soft gusting wind — swells in during cloudy/rainy weather
+    const windSrc = audioCtx.createBufferSource();
+    windSrc.buffer = makeNoiseBuffer(false);
+    windSrc.loop = true;
+    const windFilter = audioCtx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.value = 700;
+    windFilter.Q.value = 0.7;
+    const windLfo = audioCtx.createOscillator();
+    windLfo.frequency.value = 0.08;
+    const windLfoGain = audioCtx.createGain();
+    windLfoGain.gain.value = 250;
+    windLfo.connect(windLfoGain);
+    windLfoGain.connect(windFilter.frequency);
+    windLfo.start();
+    windGain = audioCtx.createGain();
+    windGain.gain.value = weather === 'sunny' ? 0.01 : 0.045;
+    windSrc.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(masterGain);
+    windSrc.start();
   }
 
   function playChirp() {
@@ -171,21 +194,36 @@
     osc.stop(now + 0.16);
   }
 
+  function quackSyllable(startTime, baseFreq, gainPeak) {
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(baseFreq, startTime);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.5, startTime + 0.1);
+
+    // nasal "quack" formant — bandpass sweep gives it that buzzy honk instead of a plain beep
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 4;
+    filter.frequency.setValueAtTime(baseFreq * 2.4, startTime);
+    filter.frequency.exponentialRampToValueAtTime(baseFreq * 1.1, startTime + 0.1);
+
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, startTime);
+    g.gain.linearRampToValueAtTime(gainPeak, startTime + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.13);
+
+    osc.connect(filter);
+    filter.connect(g);
+    g.connect(masterGain);
+    osc.start(startTime);
+    osc.stop(startTime + 0.15);
+  }
+
   function playQuack() {
     resumeAudio();
     const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(340, now);
-    osc.frequency.exponentialRampToValueAtTime(170, now + 0.13);
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.3, now + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
-    osc.connect(g);
-    g.connect(masterGain);
-    osc.start(now);
-    osc.stop(now + 0.18);
+    quackSyllable(now, 480, 0.55); // "quack"
+    quackSyllable(now + 0.12, 410, 0.4); // "-quack" (softer, slightly lower echo syllable)
   }
 
   // ---------- Drawing UI ----------
@@ -205,32 +243,87 @@
   const gctx = guideCanvas.getContext('2d');
   let drawing = false;
   let lastPoint = null;
+  const undoBtn = document.getElementById('undoBtn');
+  let undoStack = [];
 
-  // No-draw-required accessories — positioned to match the fixed template's anatomy
-  const accessories = [
-    { emoji: '🎩', x: 158, y: 52, size: 42 },
-    { emoji: '👑', x: 158, y: 54, size: 38 },
-    { emoji: '🧢', x: 158, y: 58, size: 40 },
-    { emoji: '🕶️', x: 158, y: 90, size: 34 },
-    { emoji: '🎀', x: 138, y: 126, size: 26 },
-    { emoji: '⛓️', x: 128, y: 134, size: 38 },
-    { emoji: '🎽', x: 112, y: 172, size: 52 },
+  function pushUndo() {
+    undoStack.push(dctx.getImageData(0, 0, drawCanvas.width, drawCanvas.height));
+    if (undoStack.length > 25) undoStack.shift();
+  }
+
+  function undo() {
+    if (!undoStack.length) return;
+    dctx.putImageData(undoStack.pop(), 0, 0);
+  }
+  undoBtn.addEventListener('click', undo);
+
+  // No-draw-required accessories — positioned & sized to match the fixed template's
+  // anatomy (head circle centered at 158,95 r34; neck junction ~y128; body centered 115,165).
+  const accessoryGroupDefs = [
+    {
+      label: 'Nakrycia głowy',
+      items: [
+        { emoji: '🎩', x: 159, y: 50, size: 46 },
+        { emoji: '👑', x: 159, y: 52, size: 40 },
+        { emoji: '🧢', x: 160, y: 55, size: 42 },
+        { emoji: '👒', x: 160, y: 54, size: 48 },
+        { emoji: '🎓', x: 159, y: 53, size: 42 },
+        { emoji: '🪖', x: 159, y: 55, size: 42 },
+      ],
+    },
+    {
+      label: 'Okulary',
+      items: [
+        { emoji: '🕶️', x: 164, y: 89, size: 32 },
+        { emoji: '👓', x: 164, y: 89, size: 28 },
+        { emoji: '🥽', x: 163, y: 88, size: 32 },
+      ],
+    },
+    {
+      label: 'Szyja',
+      items: [
+        { emoji: '🎀', x: 140, y: 124, size: 24 },
+        { emoji: '👔', x: 140, y: 128, size: 28 },
+        { emoji: '🧣', x: 137, y: 130, size: 34 },
+        { emoji: '📿', x: 137, y: 130, size: 32 },
+        { emoji: '🏅', x: 137, y: 132, size: 28 },
+      ],
+    },
+    {
+      label: 'Tors',
+      items: [
+        { emoji: '🎽', x: 113, y: 175, size: 56 },
+        { emoji: '🦺', x: 113, y: 175, size: 54 },
+      ],
+    },
   ];
-  const accessoryRow = document.getElementById('accessoryRow');
-  accessories.forEach((acc) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'accessory-btn';
-    btn.textContent = acc.emoji;
-    btn.addEventListener('click', () => {
-      dctx.save();
-      dctx.font = `${acc.size}px sans-serif`;
-      dctx.textAlign = 'center';
-      dctx.textBaseline = 'middle';
-      dctx.fillText(acc.emoji, acc.x, acc.y);
-      dctx.restore();
+  const accessoryGroupsEl = document.getElementById('accessoryGroups');
+  accessoryGroupDefs.forEach((group) => {
+    const wrap = document.createElement('div');
+    const label = document.createElement('div');
+    label.className = 'accessory-group-label';
+    label.textContent = group.label;
+    wrap.appendChild(label);
+    const row = document.createElement('div');
+    row.className = 'accessory-row';
+    group.items.forEach((acc) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'accessory-btn';
+      btn.textContent = acc.emoji;
+      btn.addEventListener('click', () => {
+        pushUndo();
+        dctx.save();
+        dctx.font = `${acc.size}px sans-serif`;
+        dctx.textAlign = 'center';
+        dctx.textBaseline = 'middle';
+        dctx.fillText(acc.emoji, acc.x, acc.y);
+        dctx.restore();
+      });
+      row.appendChild(btn);
     });
-    accessoryRow.appendChild(btn);
+    wrap.appendChild(row);
+    accessoryGroupsEl.appendChild(wrap);
   });
 
   // Fixed rubber-duck base shape. Every duck shares this exact template — users
@@ -296,6 +389,7 @@
 
   function startDraw(e) {
     drawing = true;
+    pushUndo();
     lastPoint = canvasPoint(e);
     e.preventDefault();
   }
@@ -326,6 +420,7 @@
 
   function openDialog() {
     dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+    undoStack = [];
     duckNameInput.value = '';
     overlay.classList.remove('hidden');
   }
@@ -333,7 +428,10 @@
 
   openDrawer.addEventListener('click', openDialog);
   cancelDraw.addEventListener('click', closeDialog);
-  clearCanvasBtn.addEventListener('click', () => dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height));
+  clearCanvasBtn.addEventListener('click', () => {
+    pushUndo();
+    dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+  });
 
   releaseDuck.addEventListener('click', () => {
     // Bake the fixed template and the user's own strokes into one image
@@ -428,6 +526,7 @@
     weatherBlendStart = performance.now();
     if (weather === 'rain') generateRaindrops();
     if (audioCtx && rainGain) rainGain.gain.setTargetAtTime(weather === 'rain' ? 0.05 : 0, audioCtx.currentTime, 2);
+    if (audioCtx && windGain) windGain.gain.setTargetAtTime(weather === 'sunny' ? 0.01 : 0.045, audioCtx.currentTime, 2);
   }
 
   function generateRaindrops() {
