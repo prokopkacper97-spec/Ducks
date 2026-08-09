@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jezioro Kaczek</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦆</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <h1>🦆 Jezioro Kaczek</h1>
+  <p class="subtitle">Narysuj swoją kaczkę i wypuść ją na wspólne jezioro — każdy widzi kaczki wszystkich.</p>
+  <div class="header-actions">
+    <span id="duckCount" class="duck-count">0 kaczek na jeziorze</span>
+    <button id="openDrawer" class="btn primary">Narysuj kaczkę</button>
+  </div>
+</header>
+
+<main>
+  <canvas id="lake"></canvas>
+</main>
+
+<div id="overlay" class="overlay hidden">
+  <div class="drawer">
+    <h2>Narysuj swoją kaczkę</h2>
+    <p class="hint">Kształt kaczki jest stały — pomaluj ją i ozdób po swojemu, rysując na wierzchu.</p>
+    <div class="canvas-wrap">
+      <canvas id="guideCanvas" width="240" height="240"></canvas>
+      <canvas id="drawCanvas" width="240" height="240"></canvas>
+    </div>
+    <div class="drawer-tools">
+      <label>Kolor <input type="color" id="colorPicker" value="#222222"></label>
+      <label>Grubość <input type="range" id="brushSize" min="1" max="16" value="4"></label>
+      <button id="clearCanvas" class="btn">Wyczyść</button>
+    </div>
+    <label class="name-label" for="duckName">Nazwij swoją kaczkę</label>
+    <input type="text" id="duckName" maxlength="24" placeholder="np. Kaczor Donald">
+    <div class="drawer-actions">
+      <button id="cancelDraw" class="btn">Anuluj</button>
+      <button id="releaseDuck" class="btn primary">Wypuść na jezioro 🦆</button>
+    </div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="client.js"></script>
+</body>
+</html>
